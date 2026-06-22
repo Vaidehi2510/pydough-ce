@@ -1,6 +1,6 @@
 [
   {
-    "name": "tpch",
+    "name": "TPCH",
     "version": "V2",
     "collections": [
       {
@@ -807,7 +807,7 @@
       },
       {
         "type": "simple join",
-        "name": "partsupp",
+        "name": "partsupp_2",
         "parent collection": "supplier",
         "child collection": "partsupp",
         "singular": true,
@@ -824,7 +824,7 @@
         "type": "reverse",
         "name": "supplier",
         "original parent": "supplier",
-        "original property": "partsupp",
+        "original property": "partsupp_2",
         "singular": true,
         "always matches": true,
         "description": "",
@@ -847,7 +847,7 @@
       },
       {
         "type": "reverse",
-        "name": "nation",
+        "name": "nation_2",
         "original parent": "nation",
         "original property": "supplier",
         "singular": true,
