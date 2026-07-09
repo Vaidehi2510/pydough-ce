@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, Optional
 from sqlalchemy import create_engine, inspect
-from types import SimpleNamespace
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
@@ -18,7 +17,51 @@ from ..llm.llm_client import LLMClient, Result
 
 
 logger = logging.getLogger(__name__)
-server = FastMCP("pydough-analytics")
+
+
+class PyDoughFastMCP(FastMCP):
+    """FastMCP with a quieter SSE disconnect path for Starlette."""
+
+    async def run_sse_async(self) -> None:
+        """Run the server using SSE transport."""
+        import uvicorn
+        from mcp.server.sse import SseServerTransport
+        from starlette.applications import Starlette
+        from starlette.responses import Response
+        from starlette.routing import Mount, Route
+
+        sse = SseServerTransport("/messages/")
+
+        async def handle_sse(request):
+            async with sse.connect_sse(
+                request.scope, request.receive, request._send
+            ) as streams:
+                await self._mcp_server.run(
+                    streams[0],
+                    streams[1],
+                    self._mcp_server.create_initialization_options(),
+                )
+            return Response(status_code=204)
+
+        starlette_app = Starlette(
+            debug=self.settings.debug,
+            routes=[
+                Route("/sse", endpoint=handle_sse),
+                Mount("/messages/", app=sse.handle_post_message),
+            ],
+        )
+
+        config = uvicorn.Config(
+            starlette_app,
+            host=self.settings.host,
+            port=self.settings.port,
+            log_level=self.settings.log_level.lower(),
+        )
+        uvicorn_server = uvicorn.Server(config)
+        await uvicorn_server.serve()
+
+
+server = PyDoughFastMCP("pydough-analytics")
 
 
 @dataclass
@@ -294,12 +337,12 @@ async def result_resource_impl(session_id: str) -> Dict[str, Any]:
     }
 
 
-init_metadata    = server.tool()(init_metadata_impl)
-open_session     = server.tool()(open_session_impl)
-close_session    = server.tool()(close_session_impl)
-ask              = server.tool()(ask_impl)
-schema_markdown  = server.tool()(schema_markdown_impl)
-list_sessions    = server.tool()(list_sessions_impl)
+init_metadata    = server.tool(name="init_metadata")(init_metadata_impl)
+open_session     = server.tool(name="open_session")(open_session_impl)
+close_session    = server.tool(name="close_session")(close_session_impl)
+ask              = server.tool(name="ask")(ask_impl)
+schema_markdown  = server.tool(name="schema_markdown")(schema_markdown_impl)
+list_sessions    = server.tool(name="list_sessions")(list_sessions_impl)
 
 metadata_resource = server.resource("pydough://metadata/{session_id}")(metadata_resource_impl)
 result_resource   = server.resource("pydough://result/{session_id}")(result_resource_impl)
